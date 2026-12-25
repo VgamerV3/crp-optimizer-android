@@ -14,7 +14,7 @@ data class EngineJarInspection(
 )
 
 object EngineJarVerifier {
-    const val REQUIRED_MOD_ID = "crpengine"
+    const val REQUIRED_MOD_ID = "crpoptimizerengine"
 
     private val FORBIDDEN_PACK_PREFIXES = listOf(
         "assets/minecraft/",
@@ -42,13 +42,13 @@ object EngineJarVerifier {
         expectedSha256: String? = null,
     ): EngineJarInspection {
         if (jarBytes.isEmpty()) {
-            throw EngineVerificationException("Fisierul crpengine JAR este gol.")
+            throw EngineVerificationException("Fisierul crpoptimizerengine JAR este gol.")
         }
 
         val actualSha256 = ro.cartierrp.optimizer.backup.ChecksumUtil.sha256Hex(jarBytes)
         if (!expectedSha256.isNullOrBlank() && !actualSha256.equals(expectedSha256, ignoreCase = true)) {
             throw EngineVerificationException(
-                "SHA-256 invalid pentru crpengine JAR: asteptat $expectedSha256, gasit $actualSha256",
+                "SHA-256 invalid pentru crpoptimizerengine JAR: asteptat $expectedSha256, gasit $actualSha256",
             )
         }
 
@@ -81,7 +81,7 @@ object EngineJarVerifier {
             ?: throw EngineVerificationException("JAR invalid: lipseste fabric.mod.json.")
 
         val modJson = runCatching { JSONObject(modJsonRaw) }.getOrElse { ex ->
-            throw EngineVerificationException("fabric.mod.json invalid in crpengine JAR.", ex)
+            throw EngineVerificationException("fabric.mod.json invalid in crpoptimizerengine JAR.", ex)
         }
 
         val modId = modJson.optString("id")

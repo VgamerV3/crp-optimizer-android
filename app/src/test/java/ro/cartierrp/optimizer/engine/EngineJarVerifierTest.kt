@@ -14,14 +14,14 @@ class EngineJarVerifierTest {
     fun acceptsCleanRoomCrpEngineJar() {
         val jar = buildMockJar(
             mapOf(
-                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpengine","version":"1.0.0+mc26.3"}""".toByteArray(),
+                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpoptimizerengine","version":"1.0.1+mc26.3"}""".toByteArray(),
                 "ro/cartierrp/engine/CartierEngineMod.class" to byteArrayOf(0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte(), 0xBE.toByte()),
             ),
         )
         val sha = ChecksumUtil.sha256Hex(jar)
         val inspection = EngineJarVerifier.inspectAndVerifyCleanRoom(jar, sha)
-        assertEquals("crpengine", inspection.modId)
-        assertEquals("1.0.0+mc26.3", inspection.modVersion)
+        assertEquals("crpoptimizerengine", inspection.modId)
+        assertEquals("1.0.1+mc26.3", inspection.modVersion)
         assertEquals(sha, inspection.sha256)
     }
 
@@ -29,7 +29,7 @@ class EngineJarVerifierTest {
     fun rejectsJarWithBundledCartierPackAssets() {
         val jarWithTextures = buildMockJar(
             mapOf(
-                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpengine","version":"1.0.0+mc26.3"}""".toByteArray(),
+                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpoptimizerengine","version":"1.0.1+mc26.3"}""".toByteArray(),
                 "assets/crprealism/shaders/composite.fsh" to "// shader".toByteArray(),
             ),
         )
@@ -39,7 +39,7 @@ class EngineJarVerifierTest {
 
         val jarWithPackMcmeta = buildMockJar(
             mapOf(
-                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpengine","version":"1.0.0+mc26.3"}""".toByteArray(),
+                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpoptimizerengine","version":"1.0.1+mc26.3"}""".toByteArray(),
                 "pack.mcmeta" to "{}".toByteArray(),
             ),
         )
@@ -61,7 +61,7 @@ class EngineJarVerifierTest {
 
         val validJar = buildMockJar(
             mapOf(
-                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpengine","version":"1.0.0+mc26.3"}""".toByteArray(),
+                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpoptimizerengine","version":"1.0.1+mc26.3"}""".toByteArray(),
             ),
         )
         assertThrows(EngineVerificationException::class.java) {

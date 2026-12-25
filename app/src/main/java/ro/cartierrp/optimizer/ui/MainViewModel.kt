@@ -207,7 +207,7 @@ class MainViewModel : ViewModel() {
                 statusBanner = StatusBanner(
                     tone = BannerTone.SUCCESS,
                     title = "Optimizare si injectare completa",
-                    message = "CRP Engine (${receipt.engineInspection.modVersion}) + profil mobil 4096x4096 / 1 worker + ${receipt.renderer.displayName} + -Xmx${receipt.xmxMb}M aplicate in ${receipt.launcherType.displayName} (${receipt.writtenFiles.size} fisiere, backup SHA-256 salvat).",
+                    message = "CRP Optimizer Engine (${receipt.engineInspection.modVersion}) + profil mobil 4096x4096 / 1 worker + ${receipt.renderer.displayName} + -Xmx${receipt.xmxMb}M aplicate in ${receipt.launcherType.displayName} (${receipt.writtenFiles.size} fisiere, backup SHA-256 salvat).",
                 ),
             )
         }.onFailure { ex ->

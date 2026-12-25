@@ -27,7 +27,7 @@ class LauncherInjectorAndRollbackTest {
     private val cleanEngineJar: ByteArray by lazy {
         EngineJarVerifierTest.buildMockJar(
             mapOf(
-                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpengine","version":"1.0.0+mc26.3"}""".toByteArray(),
+                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpoptimizerengine","version":"1.0.1+mc26.3"}""".toByteArray(),
                 "ro/cartierrp/engine/CartierEngineMod.class" to byteArrayOf(1, 2, 3, 4),
             ),
         )
@@ -61,6 +61,8 @@ class LauncherInjectorAndRollbackTest {
 
             storage.writeBytes(".minecraft/options.txt", originalOptions)
             storage.writeBytes(".minecraft/servers.dat", originalServers)
+            storage.writeBytes(".minecraft/mods/crppackoptimizer-1.4.10.jar", "legacy-packopt".toByteArray())
+            storage.writeBytes(".minecraft/mods/crpengine-1.0.0+mc26.3.jar", "legacy-engine".toByteArray())
             when (launcher) {
                 LauncherType.MJ_LAUNCHER, LauncherType.POJAV_LAUNCHER ->
                     storage.writeBytes("config_ver.json", originalLauncherCfg)
@@ -79,13 +81,15 @@ class LauncherInjectorAndRollbackTest {
             assertEquals(launcher, receipt.launcherType)
             assertEquals(1664, receipt.xmxMb)
 
-            // Verify engine JAR
+            // Verify engine JAR replaced legacy mods
             val injectedJar = storage.readBytes(".minecraft/mods/${EngineArtifactProvider.MOD_FILENAME}")
             assertNotNull(injectedJar)
+            assertFalse(storage.exists(".minecraft/mods/crppackoptimizer-1.4.10.jar"))
+            assertFalse(storage.exists(".minecraft/mods/crpengine-1.0.0+mc26.3.jar"))
             assertEquals(ChecksumUtil.sha256Hex(cleanEngineJar), ChecksumUtil.sha256Hex(injectedJar!!))
 
             // Verify 4096x4096 1-worker mobile config
-            val engineCfg = JSONObject(storage.readBytes(".minecraft/config/crpengine.json")!!.toString(Charsets.UTF_8))
+            val engineCfg = JSONObject(storage.readBytes(".minecraft/config/crpoptimizerengine.json")!!.toString(Charsets.UTF_8))
             assertTrue(engineCfg.getBoolean("mobileLowRamMode"))
             assertEquals(4096, engineCfg.getInt("maxAtlasSize"))
             assertEquals(1, engineCfg.getInt("workerThreads"))
@@ -122,9 +126,11 @@ class LauncherInjectorAndRollbackTest {
 
             // 1-tap full checksummed rollback restores exact original bytes and deletes new files
             val rollback = LauncherInjector.rollback(storage)
-            assertEquals(3, rollback.restoredFiles)
-            assertEquals(3, rollback.verifiedChecksums)
+            assertEquals(5, rollback.restoredFiles)
+            assertEquals(5, rollback.verifiedChecksums)
             assertTrue(rollback.deletedNewFiles >= 4)
+            assertTrue(storage.exists(".minecraft/mods/crppackoptimizer-1.4.10.jar"))
+            assertTrue(storage.exists(".minecraft/mods/crpengine-1.0.0+mc26.3.jar"))
 
             assertArrayEquals(originalOptions, storage.readBytes(".minecraft/options.txt"))
             assertArrayEquals(originalServers, storage.readBytes(".minecraft/servers.dat"))
@@ -135,7 +141,7 @@ class LauncherInjectorAndRollbackTest {
                     assertArrayEquals(originalLauncherCfg, storage.readBytes("zalith_settings.json"))
             }
             assertFalse(storage.exists(".minecraft/mods/${EngineArtifactProvider.MOD_FILENAME}"))
-            assertFalse(storage.exists(".minecraft/config/crpengine.json"))
+            assertFalse(storage.exists(".minecraft/config/crpoptimizerengine.json"))
             assertFalse(storage.exists(".minecraft/overrideargs.txt"))
             assertFalse(storage.exists(BackupManager.MANIFEST_PATH))
         }

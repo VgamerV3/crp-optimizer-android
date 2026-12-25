@@ -13,7 +13,7 @@ object MinecraftConfigGenerator {
     const val FABRIC_VERSION_ID = "fabric-loader-${EngineArtifactProvider.FABRIC_LOADER_VERSION}-${EngineArtifactProvider.MC_VERSION}"
 
     /**
-     * Generates `config/crpengine.json` matching Lane 4A's exact mobile `4096x4096` 1-worker schema.
+     * Generates `config/crpoptimizerengine.json` matching the mobile `4096x4096` 1-worker schema.
      */
     fun buildCrpEngineJson(renderer: RendererBackend): String {
         return JSONObject().apply {

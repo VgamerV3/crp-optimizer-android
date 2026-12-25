@@ -29,7 +29,7 @@ object LauncherInjector {
         engineJarBytes: ByteArray,
         expectedSha256: String? = null,
     ): InjectionReceipt {
-        // 1. Strictly verify clean-room crpengine JAR (zero Cartier RP pack assets!)
+        // 1. Strictly verify clean-room crpoptimizerengine JAR (zero Cartier RP pack assets!)
         val inspection = EngineJarVerifier.inspectAndVerifyCleanRoom(engineJarBytes, expectedSha256)
 
         val mcBase = LauncherDetector.resolveMinecraftBasePath(storage)
@@ -38,13 +38,22 @@ object LauncherInjector {
         // 2. Load or create first-write-wins checksummed backup manifest
         val manifest = BackupManager.beginOrLoadManifest(storage, launcherType.id)
 
+        // 2.0. Detect legacy crppackoptimizer / crpengine jars for clean replacement (backed up first)
+        val modsRelDir = mcPath("mods")
+        val legacyJarsToRemove = storage.listNames(modsRelDir).filter { name ->
+            val lower = name.lowercase()
+            lower.endsWith(".jar") &&
+                !name.equals(EngineArtifactProvider.MOD_FILENAME, ignoreCase = true) &&
+                (lower.startsWith("crppackoptimizer-") || lower.startsWith("crpengine-") || lower.startsWith("crpoptimizerengine-"))
+        }.map { "$modsRelDir/$it" }
+
         val targets = mutableListOf<Pair<String, ByteArray>>()
 
-        // 2a. Clean-room engine JAR -> <mc>/mods/crpengine-1.0.0+mc26.3.jar
+        // 2a. Clean-room engine JAR -> <mc>/mods/crpoptimizerengine-1.0.1+mc26.3.jar
         targets += mcPath("mods/${EngineArtifactProvider.MOD_FILENAME}") to engineJarBytes
 
-        // 2b. Mobile 4096x4096 1-worker engine config -> <mc>/config/crpengine.json
-        targets += mcPath("config/crpengine.json") to
+        // 2b. Mobile 4096x4096 1-worker engine config -> <mc>/config/crpoptimizerengine.json
+        targets += mcPath("config/crpoptimizerengine.json") to
             MinecraftConfigGenerator.buildCrpEngineJson(renderer).toByteArray(Charsets.UTF_8)
 
         // 2c. Mobile-tuned Sodium config -> <mc>/config/sodium-options.json
@@ -116,17 +125,23 @@ object LauncherInjector {
             }
         }
 
-        // 3. Backup every target file BEFORE writing, then save manifest before mutating targets
+        // 3. Backup every target and legacy jar BEFORE writing/deleting, then save manifest
         for ((relPath, _) in targets) {
             BackupManager.backupFileOnce(storage, manifest, relPath)
         }
+        for (legacyPath in legacyJarsToRemove) {
+            BackupManager.backupFileOnce(storage, manifest, legacyPath)
+        }
         BackupManager.saveManifest(storage, manifest)
 
-        // 4. Write all optimized configuration & engine JAR files
+        // 4. Write all optimized configuration & engine JAR files, then remove legacy engine jars
         val written = mutableListOf<String>()
         for ((relPath, bytes) in targets) {
             storage.writeBytes(relPath, bytes)
             written += relPath
+        }
+        for (legacyPath in legacyJarsToRemove) {
+            storage.delete(legacyPath)
         }
 
         return InjectionReceipt(

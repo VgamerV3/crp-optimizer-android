@@ -3,14 +3,14 @@ package ro.cartierrp.optimizer.engine
 import android.content.Context
 
 object EngineArtifactProvider {
-    const val MOD_FILENAME = "crpengine-1.0.0+mc26.3.jar"
+    const val MOD_FILENAME = "crpoptimizerengine-1.0.1+mc26.3.jar"
     const val ASSET_PATH = "mods/$MOD_FILENAME"
-    const val MOD_VERSION = "1.0.0+mc26.3"
+    const val MOD_VERSION = "1.0.1+mc26.3"
     const val MC_VERSION = "26.3"
     const val FABRIC_LOADER_VERSION = "0.20.1"
 
-    // Pinned SHA-256 of clean-room crpengine-1.0.0+mc26.3.jar (verified 0 bundled pack assets).
-    const val PINNED_SHA256 = "8c81a1bb524526e05dbd0cde09abab859fa374757f325286afb5973a83cca932"
+    // Pinned SHA-256 of clean-room crpoptimizerengine-1.0.1+mc26.3.jar (verified 0 bundled pack assets).
+    const val PINNED_SHA256 = "ca6d96ab907634efe6441f94ef2d38b623a6925ac895a166ebf60abf5bb2c6ab"
 
     fun loadVerifiedEngineJar(
         context: Context,
