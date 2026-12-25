@@ -10,7 +10,7 @@ object EngineArtifactProvider {
     const val FABRIC_LOADER_VERSION = "0.20.1"
 
     // Pinned SHA-256 of clean-room crpengine-1.0.0+mc26.3.jar (verified 0 bundled pack assets).
-    const val PINNED_SHA256 = "7598833dd9eaa4b08ea1a70be598e1ee8fe947dad5b8e07f858746844e89bd0f"
+    const val PINNED_SHA256 = "2a304bdbf8f944ad2201b8a0cece00c3e35e163d2f4a772c8bc01304bb7998b2"
 
     fun loadVerifiedEngineJar(
         context: Context,
