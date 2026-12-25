@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
                     state = viewModel.uiState,
                     onSelectLauncher = viewModel::selectLauncher,
                     onSelectRenderer = viewModel::selectRenderer,
-                    onPickSafFolder = { safLauncher.launch(null) },
+                    onPickSafFolder = { safLauncher.launch(viewModel.suggestedInitialSafUriForSelected()) },
                     onRefreshHardware = { viewModel.refreshAll(this@MainActivity) },
                     onInject = { viewModel.runOptimizeAndInject(this@MainActivity) },
                     onRollback = viewModel::runFullRollback,

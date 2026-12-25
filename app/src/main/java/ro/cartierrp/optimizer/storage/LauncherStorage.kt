@@ -96,28 +96,67 @@ class SafTreeStorage(
     private val rootDoc: DocumentFile = DocumentFile.fromTreeUri(context, treeUri)
         ?: throw IOException("URI SAF invalid: $treeUri")
 
+    private val docCache = HashMap<String, DocumentFile?>()
+
     override val displayPath: String
         get() = rootDoc.name?.let { "SAF: $it" } ?: treeUri.toString()
 
     override val isSafBacked: Boolean = true
 
+    private fun cacheKey(relativePath: String): String =
+        normalizeRelativePath(relativePath).joinToString("/")
+
+    private fun invalidateCache(relativePath: String) {
+        val key = cacheKey(relativePath)
+        if (key.isEmpty()) {
+            docCache.clear()
+            return
+        }
+        val prefix = "$key/"
+        docCache.keys.removeAll { it == key || it.startsWith(prefix) }
+    }
+
     private fun findDoc(relativePath: String): DocumentFile? {
+        val segments = normalizeRelativePath(relativePath)
+        if (segments.isEmpty()) return rootDoc
+        val key = segments.joinToString("/")
+        if (docCache.containsKey(key)) return docCache[key]
+
         var current: DocumentFile = rootDoc
-        for (segment in normalizeRelativePath(relativePath)) {
-            current = current.findFile(segment) ?: return null
+        var built = ""
+        for (segment in segments) {
+            built = if (built.isEmpty()) segment else "$built/$segment"
+            if (docCache.containsKey(built)) {
+                val cached = docCache[built] ?: return null
+                current = cached
+            } else {
+                val next = current.findFile(segment)
+                docCache[built] = next
+                if (next == null) return null
+                current = next
+            }
         }
         return current
     }
 
     private fun ensureDir(segments: List<String>): DocumentFile {
         var current: DocumentFile = rootDoc
+        var built = ""
         for (segment in segments) {
-            val existing = current.findFile(segment)
+            built = if (built.isEmpty()) segment else "$built/$segment"
+            val existing = if (docCache.containsKey(built)) docCache[built] else current.findFile(segment)
             current = when {
-                existing != null && existing.isDirectory -> existing
+                existing != null && existing.isDirectory -> {
+                    docCache[built] = existing
+                    existing
+                }
                 existing != null -> throw IOException("Calea '$segment' exista ca fisier, nu ca folder.")
-                else -> current.createDirectory(segment)
-                    ?: throw IOException("Nu s-a putut crea folderul SAF: $segment")
+                else -> {
+                    val created = current.createDirectory(segment)
+                        ?: throw IOException("Nu s-a putut crea folderul SAF: $segment")
+                    docCache[built] = created
+                    created
+                }
             }
         }
         return current
@@ -157,11 +196,14 @@ class SafTreeStorage(
             out.write(bytes)
             out.flush()
         } ?: throw IOException("Nu s-a putut scrie fisierul SAF: $relativePath")
+        docCache[segments.joinToString("/")] = target
     }
 
     override fun delete(relativePath: String): Boolean {
         val doc = findDoc(relativePath) ?: return false
-        return doc.delete()
+        val ok = doc.delete()
+        if (ok) invalidateCache(relativePath)
+        return ok
     }
 
     override fun mkdirs(relativePath: String) {

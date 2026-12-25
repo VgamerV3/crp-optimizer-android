@@ -45,14 +45,15 @@ import ro.cartierrp.optimizer.engine.EngineArtifactProvider
 import ro.cartierrp.optimizer.hardware.HardwareProfile
 import ro.cartierrp.optimizer.hardware.RendererBackend
 import ro.cartierrp.optimizer.launchers.DetectedLauncher
+import ro.cartierrp.optimizer.launchers.LauncherAccessMode
 import ro.cartierrp.optimizer.launchers.LauncherType
 import ro.cartierrp.optimizer.launchers.ServersDatCodec
 import ro.cartierrp.optimizer.ui.theme.CartierColors
 
 val MJ_LAUNCHER_GUIDE_STEPS = listOf(
     "1. Instaleaza MJ Launcher si porneste o data profilul Fabric 26.3 (loader 0.20.1), apoi inchide jocul.",
-    "2. Deschide Cartier RP Optimizer, alege folderul MJ Launcher (SAF) si apasa Optimizeaza si Injecteaza.",
-    "3. Porneste MJ Launcher cu profilul Cartier RP 26.3 si conecteaza-te pe play.cartier-rp.com.",
+    "2. Deschide Cartier RP Optimizer: folderul launcher-ului este detectat automat (confirma printr-un tap daca Android cere acces SAF).",
+    "3. Apasa Optimizeaza si Injecteaza, apoi porneste MJ Launcher si conecteaza-te pe play.cartier-rp.com.",
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -294,15 +295,15 @@ private fun LauncherSelectorCard(
         title = "INTEGRARE LAUNCHER (SCOPED STORAGE)",
         badge = selectedLauncher.displayName,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val items = if (launchers.isNotEmpty()) {
-                launchers
-            } else {
-                LauncherType.entries.map {
-                    DetectedLauncher(it, null, null, null, false, false)
-                }
+        val items = if (launchers.isNotEmpty()) {
+            launchers
+        } else {
+            LauncherType.entries.map {
+                DetectedLauncher(it, null, null, null, false, false)
             }
+        }
 
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items.forEach { item ->
                 val selected = item.type == selectedLauncher
                 val borderCol = if (selected) CartierColors.Gold else CartierColors.Line
@@ -338,14 +339,12 @@ private fun LauncherSelectorCard(
                         }
                         Text(
                             text = when {
-                                item.installedPackage != null && item.hasWriteAccess ->
-                                    "Instalat (${item.installedPackage}) | Acces scriere pregatit"
-                                item.installedPackage != null ->
-                                    "Instalat (${item.installedPackage}) | Necesita selectare SAF"
-                                item.hasWriteAccess ->
-                                    "Folder detectat | Acces pregatit"
+                                item.accessMode == LauncherAccessMode.AUTO_SAF_PERSISTED || item.accessMode == LauncherAccessMode.AUTO_DIRECT ->
+                                    "AUTO-DETECTAT${item.installedPackage?.let { " ($it)" } ?: ""} | ${item.detectedPathHint ?: item.rootDisplayPath ?: "Acces pregatit"}"
+                                item.accessMode == LauncherAccessMode.NEEDS_ONE_TAP_SAF ->
+                                    "DETECTAT - 1 TAP SAF${item.installedPackage?.let { " ($it)" } ?: ""} | ${item.detectedPathHint ?: "Folder pre-selectat"}"
                                 else ->
-                                    "${item.type.priorityLabelRo} | Alege folderul prin SAF"
+                                    "${item.type.priorityLabelRo} | Alege folderul"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = CartierColors.Ink2,
@@ -353,22 +352,41 @@ private fun LauncherSelectorCard(
                     }
 
                     Text(
-                        text = if (selected) "ACTIV" else "Alege",
+                        text = when {
+                            item.hasWriteAccess -> "AUTO"
+                            item.accessMode == LauncherAccessMode.NEEDS_ONE_TAP_SAF -> "1 TAP"
+                            selected -> "ACTIV"
+                            else -> "Alege"
+                        },
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) CartierColors.GoldBright else CartierColors.Violet2,
+                        color = when {
+                            item.hasWriteAccess -> CartierColors.Success
+                            item.accessMode == LauncherAccessMode.NEEDS_ONE_TAP_SAF -> CartierColors.Cyan
+                            selected -> CartierColors.GoldBright
+                            else -> CartierColors.Violet2
+                        },
                     )
                 }
             }
         }
 
+        val selectedDetected = items.firstOrNull { it.type == selectedLauncher }
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "Folder tinta: ${activeStorageDisplay ?: "Neselectat (foloseste butonul SAF de mai jos)"}",
+            text = "Folder tinta: ${activeStorageDisplay ?: selectedDetected?.detectedPathHint ?: "Neselectat (foloseste butonul de mai jos)"}",
             style = MaterialTheme.typography.bodySmall,
             color = if (activeStorageDisplay != null) CartierColors.Success else CartierColors.Warning,
         )
 
         Spacer(modifier = Modifier.height(10.dp))
+        val safBtnLabel = when {
+            selectedDetected?.hasWriteAccess == true ->
+                "Schimba folderul ${selectedLauncher.displayName} (optional)"
+            selectedDetected?.suggestedInitialSafUri != null ->
+                "Deschide direct folderul detectat (${selectedLauncher.displayName})"
+            else ->
+                "Selecteaza folderul ${selectedLauncher.displayName} (SAF)"
+        }
         OutlinedButton(
             onClick = onPickSafFolder,
             modifier = Modifier
@@ -378,7 +396,7 @@ private fun LauncherSelectorCard(
             shape = RoundedCornerShape(4.dp),
         ) {
             Text(
-                text = "Selecteaza folderul ${selectedLauncher.displayName} (SAF)",
+                text = safBtnLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = CartierColors.Ink,
             )

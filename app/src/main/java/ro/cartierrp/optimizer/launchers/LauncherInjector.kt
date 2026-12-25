@@ -49,7 +49,7 @@ object LauncherInjector {
 
         val targets = mutableListOf<Pair<String, ByteArray>>()
 
-        // 2a. Clean-room engine JAR -> <mc>/mods/crpoptimizerengine-1.0.2+mc26.3.jar
+        // 2a. Clean-room engine JAR -> <mc>/mods/crpoptimizerengine-1.0.3+mc26.3.jar
         targets += mcPath("mods/${EngineArtifactProvider.MOD_FILENAME}") to engineJarBytes
 
         // 2b. Mobile 4096x4096 1-worker engine config -> <mc>/config/crpoptimizerengine.json

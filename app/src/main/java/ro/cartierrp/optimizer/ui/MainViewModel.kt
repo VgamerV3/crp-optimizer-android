@@ -69,10 +69,9 @@ class MainViewModel : ViewModel() {
         val detected = LauncherDetector.detectAll(context)
         rebuildStorageMap(context, detected)
 
-        val preferred = detected.firstOrNull { it.type == LauncherType.MJ_LAUNCHER && it.hasWriteAccess }
-            ?: detected.firstOrNull { it.hasWriteAccess }
-            ?: detected.firstOrNull { it.installedPackage != null }
-            ?: detected.first()
+        val preferred = detected
+            .sortedBy { launcherPriorityRank(it) }
+            .first()
 
         val storage = launcherStorages[preferred.type]
         activeStorage = storage
@@ -80,26 +79,45 @@ class MainViewModel : ViewModel() {
             runCatching { BackupManager.loadManifest(it) }.getOrNull()
         }
 
+        val autoBanner = when {
+            preferred.hasWriteAccess && !preferred.detectedPathHint.isNullOrBlank() -> StatusBanner(
+                tone = BannerTone.INFO,
+                title = "${preferred.type.displayName} detectat automat",
+                message = "Calea gasita: ${preferred.detectedPathHint}. Poti apasa direct Optimizeaza si Injecteaza.",
+            )
+            preferred.suggestedInitialSafUri != null && !preferred.detectedPathHint.isNullOrBlank() -> StatusBanner(
+                tone = BannerTone.INFO,
+                title = "${preferred.type.displayName} detectat (1 tap SAF)",
+                message = "Folder tinta pre-selectat: ${preferred.detectedPathHint}. Apasa butonul SAF pentru confirmare rapida.",
+            )
+            else -> uiState.statusBanner
+        }
+
         uiState = uiState.copy(
             hardwareProfile = hw,
             selectedRenderer = hw.recommendedRenderer,
             detectedLaunchers = detected,
             selectedLauncher = preferred.type,
-            activeStorageDisplay = storage?.displayPath,
+            activeStorageDisplay = formatActiveStorage(storage, preferred.resolvedMcSubpath),
             hasActiveBackup = backupManifest != null,
             backupEntryCount = backupManifest?.records?.size ?: 0,
+            statusBanner = autoBanner,
         )
     }
+
+    fun suggestedInitialSafUriForSelected(): Uri? =
+        uiState.detectedLaunchers.firstOrNull { it.type == uiState.selectedLauncher }?.suggestedInitialSafUri
 
     fun selectLauncher(type: LauncherType) {
         val storage = launcherStorages[type]
         activeStorage = storage
+        val detected = uiState.detectedLaunchers.firstOrNull { it.type == type }
         val backupManifest = storage?.let {
             runCatching { BackupManager.loadManifest(it) }.getOrNull()
         }
         uiState = uiState.copy(
             selectedLauncher = type,
-            activeStorageDisplay = storage?.displayPath,
+            activeStorageDisplay = formatActiveStorage(storage, detected?.resolvedMcSubpath),
             hasActiveBackup = backupManifest != null,
             backupEntryCount = backupManifest?.records?.size ?: 0,
             statusBanner = null,
@@ -115,20 +133,42 @@ class MainViewModel : ViewModel() {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
 
+            val providerMap = LauncherDetector.discoverDocumentProviders(context)
+            val classifiedType = LauncherDetector.matchPersistedUriToLauncher(uri, providerMap)
+                ?: uiState.selectedLauncher
+
             val storage = SafTreeStorage(context, uri)
-            val currentType = uiState.selectedLauncher
-            launcherStorages[currentType] = storage
+            val mcSubpath = LauncherDetector.resolveMinecraftBasePath(storage)
+            launcherStorages[classifiedType] = storage
             activeStorage = storage
 
+            val updatedDetected = LauncherDetector.detectAll(context).map { item ->
+                if (item.type == classifiedType) {
+                    item.copy(
+                        rootDisplayPath = storage.displayPath,
+                        resolvedMcSubpath = mcSubpath,
+                        hasWriteAccess = true,
+                        accessMode = ro.cartierrp.optimizer.launchers.LauncherAccessMode.AUTO_SAF_PERSISTED,
+                        detectedPathHint = combinePath(storage.displayPath, mcSubpath),
+                        suggestedInitialSafUri = uri,
+                    )
+                } else {
+                    item
+                }
+            }
+
             val manifest = runCatching { BackupManager.loadManifest(storage) }.getOrNull()
+            val displayPath = formatActiveStorage(storage, mcSubpath)
             uiState = uiState.copy(
-                activeStorageDisplay = storage.displayPath,
+                detectedLaunchers = updatedDetected,
+                selectedLauncher = classifiedType,
+                activeStorageDisplay = displayPath,
                 hasActiveBackup = manifest != null,
                 backupEntryCount = manifest?.records?.size ?: 0,
                 statusBanner = StatusBanner(
                     tone = BannerTone.INFO,
-                    title = "Folder selectat prin SAF",
-                    message = "${currentType.displayName}: ${storage.displayPath} (acces Scoped Storage activ).",
+                    title = "Folder selectat si detectat automat",
+                    message = "${classifiedType.displayName}: ${displayPath ?: storage.displayPath} (acces Scoped Storage activ).",
                 ),
             )
         }.onFailure { ex ->
@@ -263,21 +303,38 @@ class MainViewModel : ViewModel() {
         }
     }
 
+    private fun launcherPriorityRank(item: DetectedLauncher): Int {
+        val typeOrder = when (item.type) {
+            LauncherType.MJ_LAUNCHER -> 0
+            LauncherType.POJAV_LAUNCHER -> 1
+            LauncherType.ZALITH_LAUNCHER -> 2
+        }
+        val modeOrder = when {
+            item.hasWriteAccess -> 0
+            item.suggestedInitialSafUri != null || item.installedPackage != null -> 10
+            else -> 20
+        }
+        return modeOrder + typeOrder
+    }
+
+    private fun combinePath(root: String, mcSubpath: String?): String =
+        if (mcSubpath.isNullOrBlank()) root else "${root.trimEnd('/')}/$mcSubpath"
+
+    private fun formatActiveStorage(storage: LauncherStorage?, mcSubpath: String?): String? {
+        if (storage == null) return null
+        return combinePath(storage.displayPath, mcSubpath)
+    }
+
     private fun rebuildStorageMap(context: Context, detected: List<DetectedLauncher>) {
         val persistedUris = context.contentResolver.persistedUriPermissions
             .filter { it.isReadPermission && it.isWritePermission }
             .map { it.uri }
+        val providerMap = LauncherDetector.discoverDocumentProviders(context)
 
         for (item in detected) {
             var resolved: LauncherStorage? = null
             for (uri in persistedUris) {
-                val uriStr = uri.toString().lowercase()
-                val matches = when (item.type) {
-                    LauncherType.MJ_LAUNCHER -> "mj" in uriStr
-                    LauncherType.POJAV_LAUNCHER -> "pojav" in uriStr && "mj" !in uriStr
-                    LauncherType.ZALITH_LAUNCHER -> "zalith" in uriStr
-                }
-                if (matches) {
+                if (LauncherDetector.matchPersistedUriToLauncher(uri, providerMap) == item.type) {
                     resolved = runCatching { SafTreeStorage(context, uri) }.getOrNull()
                     if (resolved != null) break
                 }
