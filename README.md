@@ -12,7 +12,7 @@ Get the latest signed APK and checksum from [Releases](https://github.com/Vgamer
 ## Key Features
 
 - **Storage Access Framework (SAF) Workflow**: pick your launcher folder directly without needing root access.
-- **Bundled Clean-Room Engine**: ships `crpoptimizerengine-1.0.1+mc26.3.jar` (zero Cartier RP resource pack assets) verified by `EngineJarVerifier` (SHA-256 check + archive inspection) before writing anything to `<mc>/mods/`.
+- **Bundled Clean-Room Engine**: ships `crpoptimizerengine-1.0.2+mc26.3.jar` (zero Cartier RP resource pack assets) verified by `EngineJarVerifier` (SHA-256 check + archive inspection) before writing anything to `<mc>/mods/`.
 - **Automatic Legacy Replacement**: backs up and removes older `crppackoptimizer-*.jar` and `crpengine-*.jar` files when installing `crpoptimizerengine`.
 - **Renderer Selection**: choose the renderer that works best for your GPU (`Holy GL4ES`, `MobileGlues`, or `Zink`).
 - **Mobile Low-RAM Profile**: writes `config/crpoptimizerengine.json` (`mobileLowRamMode: true`, `4096x4096` atlas limit, `1` worker), tuned `config/sodium-options.json`, `options.txt` (preserving keybinds and language), and `servers.dat` (`play.cartier-rp.com`).

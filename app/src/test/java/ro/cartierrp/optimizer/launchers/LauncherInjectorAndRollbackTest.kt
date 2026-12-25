@@ -27,7 +27,7 @@ class LauncherInjectorAndRollbackTest {
     private val cleanEngineJar: ByteArray by lazy {
         EngineJarVerifierTest.buildMockJar(
             mapOf(
-                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpoptimizerengine","version":"1.0.1+mc26.3"}""".toByteArray(),
+                "fabric.mod.json" to """{"schemaVersion":1,"id":"crpoptimizerengine","version":"1.0.2+mc26.3"}""".toByteArray(),
                 "ro/cartierrp/engine/CartierEngineMod.class" to byteArrayOf(1, 2, 3, 4),
             ),
         )
