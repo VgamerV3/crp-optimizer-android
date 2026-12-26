@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,7 +24,12 @@ import ro.cartierrp.optimizer.launchers.LauncherType
 import ro.cartierrp.optimizer.storage.DirectFileStorage
 import ro.cartierrp.optimizer.storage.LauncherStorage
 import ro.cartierrp.optimizer.storage.SafTreeStorage
+import ro.cartierrp.optimizer.updater.AppUpdater
+import ro.cartierrp.optimizer.updater.UpdateCheckResult
+import ro.cartierrp.optimizer.updater.UpdateDownloadResult
+import ro.cartierrp.optimizer.updater.UpdateInfo
 import java.io.File
+import java.util.concurrent.Executors
 
 enum class BannerTone {
     INFO,
@@ -49,6 +56,11 @@ data class OptimizerUiState(
     val statusBanner: StatusBanner? = null,
     val lastReceipt: InjectionReceipt? = null,
     val lastRollbackReceipt: RollbackReceipt? = null,
+    val isCheckingUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Int? = null,
+    val availableUpdate: UpdateInfo? = null,
+    val stagedUpdateApk: File? = null,
 )
 
 class MainViewModel : ViewModel() {
@@ -58,6 +70,153 @@ class MainViewModel : ViewModel() {
 
     private var activeStorage: LauncherStorage? = null
     private val launcherStorages = mutableMapOf<LauncherType, LauncherStorage>()
+    private val updateExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun onCleared() {
+        updateExecutor.shutdownNow()
+        super.onCleared()
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        if (uiState.isCheckingUpdate || uiState.isDownloadingUpdate) return
+        uiState = uiState.copy(isCheckingUpdate = true)
+        updateExecutor.execute {
+            val result = AppUpdater.checkForUpdates()
+            mainHandler.post {
+                when (result) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        val existingStaged = uiState.stagedUpdateApk
+                            ?.takeIf { it.isFile && uiState.availableUpdate?.latestVersion == result.info.latestVersion }
+                        uiState = uiState.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = result.info,
+                            stagedUpdateApk = existingStaged,
+                            statusBanner = StatusBanner(
+                                tone = BannerTone.INFO,
+                                title = "Actualizare disponibila: ${result.info.latestVersion}",
+                                message = "Apasa butonul Actualizeaza ${result.info.latestVersion} din antet pentru descarcare si verificare SHA-256.",
+                            ),
+                        )
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        uiState = uiState.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = null,
+                            stagedUpdateApk = null,
+                            statusBanner = if (manual) {
+                                StatusBanner(
+                                    tone = BannerTone.SUCCESS,
+                                    title = "Aplicatia este la zi",
+                                    message = "Folosesti deja cea mai recenta versiune (v${result.currentVersion}).",
+                                )
+                            } else {
+                                uiState.statusBanner
+                            },
+                        )
+                    }
+                    is UpdateCheckResult.Error -> {
+                        uiState = uiState.copy(
+                            isCheckingUpdate = false,
+                            statusBanner = if (manual) {
+                                StatusBanner(
+                                    tone = BannerTone.WARNING,
+                                    title = "Verificarea actualizarii a esuat",
+                                    message = result.message,
+                                )
+                            } else {
+                                uiState.statusBanner
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(context: Context, onReadyToInstall: (File) -> Unit) {
+        val info = uiState.availableUpdate ?: return
+        if (uiState.isDownloadingUpdate || uiState.isCheckingUpdate) return
+
+        val alreadyStaged = uiState.stagedUpdateApk
+        if (alreadyStaged != null && alreadyStaged.isFile) {
+            onReadyToInstall(alreadyStaged)
+            return
+        }
+
+        val appContext = context.applicationContext
+        uiState = uiState.copy(
+            isDownloadingUpdate = true,
+            updateDownloadProgress = 0,
+            statusBanner = StatusBanner(
+                tone = BannerTone.INFO,
+                title = "Se descarca actualizarea ${info.latestVersion}",
+                message = "Pachetul APK se descarca prin HTTPS si va fi verificat SHA-256 inainte de instalare.",
+            ),
+        )
+
+        updateExecutor.execute {
+            val result = AppUpdater.downloadAndVerifyUpdate(
+                context = appContext,
+                info = info,
+                onProgress = { pct ->
+                    mainHandler.post {
+                        if (uiState.isDownloadingUpdate) {
+                            uiState = uiState.copy(updateDownloadProgress = pct)
+                        }
+                    }
+                },
+            )
+            mainHandler.post {
+                when (result) {
+                    is UpdateDownloadResult.Ready -> {
+                        uiState = uiState.copy(
+                            isDownloadingUpdate = false,
+                            updateDownloadProgress = null,
+                            stagedUpdateApk = result.apkFile,
+                            statusBanner = StatusBanner(
+                                tone = BannerTone.SUCCESS,
+                                title = "Actualizare verificata SHA-256",
+                                message = "Versiunea ${result.version} este pregatita pentru instalare.",
+                            ),
+                        )
+                        onReadyToInstall(result.apkFile)
+                    }
+                    is UpdateDownloadResult.Error -> {
+                        uiState = uiState.copy(
+                            isDownloadingUpdate = false,
+                            updateDownloadProgress = null,
+                            statusBanner = StatusBanner(
+                                tone = BannerTone.ERROR,
+                                title = "Actualizarea a esuat",
+                                message = result.message,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun notifyInstallPermissionNeeded() {
+        uiState = uiState.copy(
+            statusBanner = StatusBanner(
+                tone = BannerTone.WARNING,
+                title = "Permisiune necesara pentru instalare",
+                message = "Activeaza 'Permite din aceasta sursa' in setarile Android, apoi revino in aplicatie pentru a instala actualizarea.",
+            ),
+        )
+    }
+
+    fun notifyInstallLaunchError(message: String) {
+        uiState = uiState.copy(
+            statusBanner = StatusBanner(
+                tone = BannerTone.ERROR,
+                title = "Eroare la lansarea installer-ului",
+                message = message,
+            ),
+        )
+    }
 
     fun initialize(context: Context) {
         if (uiState.hardwareProfile != null) return

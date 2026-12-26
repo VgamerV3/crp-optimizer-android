@@ -1,6 +1,9 @@
 package ro.cartierrp.optimizer
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -8,10 +11,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import ro.cartierrp.optimizer.launchers.LauncherType
 import ro.cartierrp.optimizer.ui.MainViewModel
 import ro.cartierrp.optimizer.ui.OptimizerScreen
 import ro.cartierrp.optimizer.ui.theme.CartierOptimizerTheme
+import ro.cartierrp.optimizer.updater.AppUpdater
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -26,11 +34,55 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             CartierOptimizerTheme {
+                var pendingInstallApk by remember { mutableStateOf<File?>(null) }
+
                 val safLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.OpenDocumentTree(),
                 ) { uri ->
                     if (uri != null) {
                         viewModel.attachSafTreeUri(this, uri)
+                    }
+                }
+
+                val unknownSourcesLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult(),
+                ) {
+                    val apk = pendingInstallApk
+                    if (apk != null && apk.isFile && packageManager.canRequestPackageInstalls()) {
+                        pendingInstallApk = null
+                        runCatching {
+                            startActivity(AppUpdater.buildInstallIntent(this@MainActivity, apk))
+                        }.onFailure { ex ->
+                            viewModel.notifyInstallLaunchError(
+                                ex.message ?: "Nu s-a putut deschide installer-ul APK.",
+                            )
+                        }
+                    }
+                }
+
+                fun launchApkInstall(apkFile: File) {
+                    if (!packageManager.canRequestPackageInstalls()) {
+                        pendingInstallApk = apkFile
+                        viewModel.notifyInstallPermissionNeeded()
+                        val settingsIntent = Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName"),
+                        )
+                        runCatching {
+                            unknownSourcesLauncher.launch(settingsIntent)
+                        }.onFailure { ex ->
+                            viewModel.notifyInstallLaunchError(
+                                ex.message ?: "Nu s-au putut deschide setarile pentru surse necunoscute.",
+                            )
+                        }
+                        return
+                    }
+                    runCatching {
+                        startActivity(AppUpdater.buildInstallIntent(this@MainActivity, apkFile))
+                    }.onFailure { ex ->
+                        viewModel.notifyInstallLaunchError(
+                            ex.message ?: "Nu s-a putut deschide installer-ul APK.",
+                        )
                     }
                 }
 
@@ -44,6 +96,7 @@ class MainActivity : ComponentActivity() {
                             viewModel.attachDirectDirectory(type, dir)
                         }
                     }
+                    viewModel.checkForUpdates(manual = false)
                 }
 
                 OptimizerScreen(
@@ -54,6 +107,12 @@ class MainActivity : ComponentActivity() {
                     onRefreshHardware = { viewModel.refreshAll(this@MainActivity) },
                     onInject = { viewModel.runOptimizeAndInject(this@MainActivity) },
                     onRollback = viewModel::runFullRollback,
+                    onCheckUpdates = { viewModel.checkForUpdates(manual = true) },
+                    onInstallUpdate = {
+                        viewModel.downloadAndInstallUpdate(this@MainActivity) { apkFile ->
+                            launchApkInstall(apkFile)
+                        }
+                    },
                 )
             }
         }

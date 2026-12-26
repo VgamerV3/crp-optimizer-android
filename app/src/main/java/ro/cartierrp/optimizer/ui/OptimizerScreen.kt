@@ -66,6 +66,8 @@ fun OptimizerScreen(
     onRefreshHardware: () -> Unit,
     onInject: () -> Unit,
     onRollback: () -> Unit,
+    onCheckUpdates: () -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
 ) {
     val scroll = rememberScrollState()
 
@@ -86,7 +88,12 @@ fun OptimizerScreen(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            HeaderSection(onRefreshHardware = onRefreshHardware)
+            HeaderSection(
+                state = state,
+                onRefreshHardware = onRefreshHardware,
+                onCheckUpdates = onCheckUpdates,
+                onInstallUpdate = onInstallUpdate,
+            )
 
             state.statusBanner?.let { banner ->
                 StatusBannerCard(banner = banner)
@@ -122,7 +129,12 @@ fun OptimizerScreen(
 }
 
 @Composable
-private fun HeaderSection(onRefreshHardware: () -> Unit) {
+private fun HeaderSection(
+    state: OptimizerUiState,
+    onRefreshHardware: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onInstallUpdate: () -> Unit,
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -131,16 +143,15 @@ private fun HeaderSection(onRefreshHardware: () -> Unit) {
         shape = RoundedCornerShape(4.dp),
         border = BorderStroke(1.5.dp, CartierColors.Violet),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.brand_icon),
@@ -148,7 +159,7 @@ private fun HeaderSection(onRefreshHardware: () -> Unit) {
                     modifier = Modifier.size(44.dp),
                 )
                 Spacer(modifier = Modifier.width(12.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "CARTIER RP OPTIMIZER",
                         style = MaterialTheme.typography.headlineSmall,
@@ -161,16 +172,118 @@ private fun HeaderSection(onRefreshHardware: () -> Unit) {
                     )
                 }
             }
-            OutlinedButton(
-                onClick = onRefreshHardware,
-                border = BorderStroke(1.dp, CartierColors.LineStrong),
-                shape = RoundedCornerShape(4.dp),
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Rescaneaza",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = CartierColors.Cyan,
-                )
+                OutlinedButton(
+                    onClick = onRefreshHardware,
+                    modifier = Modifier.weight(1f),
+                    border = BorderStroke(1.dp, CartierColors.LineStrong),
+                    shape = RoundedCornerShape(4.dp),
+                ) {
+                    Text(
+                        text = "Rescaneaza",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CartierColors.Cyan,
+                    )
+                }
+
+                when {
+                    state.isDownloadingUpdate -> {
+                        Button(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .testTag("tag_update_btn"),
+                            colors = ButtonDefaults.buttonColors(
+                                disabledContainerColor = CartierColors.VioletDeep,
+                                disabledContentColor = CartierColors.GoldBright,
+                            ),
+                            border = BorderStroke(1.dp, CartierColors.Gold),
+                            shape = RoundedCornerShape(4.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = CartierColors.GoldBright,
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Descarca ${state.updateDownloadProgress ?: 0}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CartierColors.GoldBright,
+                            )
+                        }
+                    }
+                    state.availableUpdate != null -> {
+                        val label = if (state.stagedUpdateApk != null) {
+                            "Instaleaza ${state.availableUpdate.latestVersion}"
+                        } else {
+                            "Actualizeaza ${state.availableUpdate.latestVersion}"
+                        }
+                        Button(
+                            onClick = onInstallUpdate,
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .testTag("tag_update_btn"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CartierColors.VioletDeep,
+                                contentColor = CartierColors.GoldBright,
+                            ),
+                            border = BorderStroke(1.5.dp, CartierColors.Gold),
+                            shape = RoundedCornerShape(4.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CartierColors.GoldBright,
+                            )
+                        }
+                    }
+                    state.isCheckingUpdate -> {
+                        OutlinedButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .testTag("tag_update_btn"),
+                            border = BorderStroke(1.dp, CartierColors.LineStrong),
+                            shape = RoundedCornerShape(4.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                color = CartierColors.Cyan,
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Se verifica...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CartierColors.Ink2,
+                            )
+                        }
+                    }
+                    else -> {
+                        OutlinedButton(
+                            onClick = onCheckUpdates,
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .testTag("tag_update_btn"),
+                            border = BorderStroke(1.dp, CartierColors.Violet),
+                            shape = RoundedCornerShape(4.dp),
+                        ) {
+                            Text(
+                                text = "Verifica actualizari",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CartierColors.GoldBright,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

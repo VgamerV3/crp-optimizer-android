@@ -81,6 +81,7 @@ class OptimizerComposeAndE2ETest {
         }
 
         composeRule.onNodeWithTag("tag_header").assertIsDisplayed()
+        composeRule.onNodeWithTag("tag_update_btn").assertIsDisplayed()
         composeRule.onNodeWithText("CARTIER RP OPTIMIZER").assertIsDisplayed()
         composeRule.onNodeWithTag("tag_hw_card").assertIsDisplayed()
         composeRule.onNodeWithTag("tag_gpu_value").assertIsDisplayed()
